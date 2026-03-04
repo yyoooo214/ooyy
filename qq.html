@@ -1,0 +1,587 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>三角洲游戏QQ扫码登录授权</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+            font-family: "Microsoft Yahei", sans-serif;
+        }
+        
+        body {
+            background-color: #f5f7fa;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            min-height: 100vh;
+            padding: 15px;
+        }
+        
+        .container {
+            background: white;
+            border-radius: 16px;
+            box-shadow: 0 6px 24px rgba(0,0,0,0.08);
+            padding: 30px 20px;
+            max-width: 420px;
+            width: 100%;
+            text-align: center;
+        }
+        
+        .title {
+            color: #12b7f5;
+            font-size: 22px;
+            margin-bottom: 8px;
+            font-weight: 600;
+        }
+        
+        .subtitle {
+            color: #666;
+            font-size: 14px;
+            margin-bottom: 25px;
+        }
+        
+        .info-card {
+            background: #f0f8ff;
+            padding: 12px 15px;
+            border-radius: 10px;
+            margin: 15px 0;
+            font-size: 13px;
+            color: #333;
+            text-align: left;
+        }
+        
+        .info-card .label {
+            color: #12b7f5;
+            font-weight: 500;
+            margin-right: 5px;
+        }
+        
+        .scan-count {
+            color: #ff6700;
+            font-size: 15px;
+            margin: 20px 0;
+            font-weight: 500;
+        }
+        
+        .scan-container {
+            border: 1px solid #eee;
+            border-radius: 12px;
+            padding: 15px;
+            margin: 20px 0;
+            position: relative;
+            background: #f9f9f9;
+        }
+        
+        .scan-qrcode {
+            width: 260px;
+            height: 260px;
+            margin: 0 auto;
+            background: #ffffff;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: #999;
+            border-radius: 8px;
+            overflow: hidden;
+            position: relative;
+            border: 1px solid #eee;
+        }
+        
+        #video {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: none;
+        }
+        
+        .scan-line {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 2px;
+            background: #12b7f5;
+            box-shadow: 0 0 8px #12b7f5;
+            animation: scanMove 2s linear infinite;
+            display: none;
+        }
+        
+        @keyframes scanMove {
+            0% { top: 0; }
+            100% { top: 100%; }
+        }
+        
+        .scan-tips {
+            color: #666;
+            font-size: 13px;
+            margin-top: 15px;
+            line-height: 1.5;
+        }
+        
+        .disabled-overlay {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(255,255,255,0.9);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 12px;
+            color: #999;
+            font-size: 15px;
+            flex-direction: column;
+            padding: 20px;
+            display: none;
+        }
+        
+        .game-tag {
+            background: #12b7f5;
+            color: white;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-size: 12px;
+            position: absolute;
+            top: -12px;
+            left: 50%;
+            transform: translateX(-50%);
+            box-shadow: 0 2px 8px rgba(18,183,245,0.3);
+        }
+        
+        .footer {
+            margin-top: 25px;
+            font-size: 12px;
+            color: #999;
+            line-height: 1.5;
+        }
+        
+        .permission-tips {
+            color: #ff6700;
+            font-size: 13px;
+            margin-top: 10px;
+            display: none;
+            line-height: 1.5;
+        }
+        
+        .loading {
+            position: absolute;
+            top: 0;
+            left: 0;
+            right: 0;
+            bottom: 0;
+            background: rgba(255,255,255,0.85);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 8px;
+            display: none;
+            z-index: 10;
+        }
+        
+        .loading-text {
+            color: #12b7f5;
+            font-size: 14px;
+        }
+        
+        #defaultTip {
+            font-size: 14px;
+            line-height: 1.6;
+        }
+    </style>
+    <!-- 二维码解析库 -->
+    <script src="https://cdn.jsdelivr.net/npm/jsqr@1.4.0/dist/jsQR.min.js"></script>
+    <!-- axios用于接口请求 -->
+    <script src="https://cdn.jsdelivr.net/npm/axios/dist/axios.min.js"></script>
+</head>
+<body>
+    <div class="container">
+        <h1 class="title">三角洲游戏登录授权</h1>
+        <p class="subtitle">QQ扫码快速授权登录</p>
+        
+        <!-- 时间限制展示 -->
+        <div class="info-card">
+            <span class="label">有效时间：</span>
+            <span id="validTimeRange">2026年03月04日 10:00 至 2026年03月10日 22:00</span>
+        </div>
+        
+        <!-- 剩余扫码次数 -->
+        <div class="scan-count">
+            剩余扫码次数：<span id="remainingCount">5</span> / <span id="totalCount">5</span>
+        </div>
+        
+        <!-- 扫码区域 -->
+        <div class="scan-container">
+            <span class="game-tag">仅限三角洲游戏</span>
+            <div class="scan-qrcode" id="qrcodeArea">
+                <!-- 摄像头视频流 -->
+                <video id="video" autoplay playsinline muted></video>
+                <!-- 扫码动画线 -->
+                <div class="scan-line" id="scanLine"></div>
+                <!-- 加载提示 -->
+                <div class="loading" id="loading">
+                    <div class="loading-text">正在授权中...</div>
+                </div>
+                <!-- 默认提示 -->
+                <div id="defaultTip">点击开启摄像头<br/>扫描QQ授权码</div>
+            </div>
+            <p class="scan-tips">请将QQ授权二维码对准摄像头<br/>保持光线充足，距离约15-20cm</p>
+            <div class="permission-tips" id="permissionTips">
+                请允许摄像头权限以使用扫码功能
+            </div>
+            <div class="disabled-overlay" id="disabledOverlay">
+                <div>无法使用</div>
+                <div id="disabledReason">已超出使用时间或次数限制</div>
+            </div>
+        </div>
+        
+        <div class="footer">
+            本页面仅用于三角洲游戏QQ扫码授权登录<br/>
+            版权所有 © 2026
+        </div>
+    </div>
+
+    <script>
+        // ===================== 后台配置参数（实际部署时从后端接口获取） =====================
+        const config = {
+            // 后台设定的QQ账号
+            qqAccount: "2415503516",
+            // 扫码次数限制
+            maxScanCount: 5,        // 最大扫码次数
+            currentScanCount: 0,    // 已扫码次数
+            // 时间限制（格式：YYYY-MM-DDTHH:MM:SS）
+            startTime: "2026-03-04T10:00:00",
+            endTime: "2026-03-10T22:00:00",
+            // 你的后台QQ扫码接口地址（替换为实际地址）
+            qqScanApiUrl: "https://你的后台域名/api/qq/authorize",
+            // 游戏名称（固定为三角洲）
+            gameName: "三角洲"
+        };
+
+        // ===================== DOM元素获取 =====================
+        const dom = {
+            remainingCount: document.getElementById('remainingCount'),
+            totalCount: document.getElementById('totalCount'),
+            validTimeRange: document.getElementById('validTimeRange'),
+            qrcodeArea: document.getElementById('qrcodeArea'),
+            disabledOverlay: document.getElementById('disabledOverlay'),
+            disabledReason: document.getElementById('disabledReason'),
+            video: document.getElementById('video'),
+            scanLine: document.getElementById('scanLine'),
+            defaultTip: document.getElementById('defaultTip'),
+            permissionTips: document.getElementById('permissionTips'),
+            loading: document.getElementById('loading')
+        };
+
+        // ===================== 全局变量 =====================
+        let isScanning = false;    // 是否正在扫码
+        let scanInterval = null;   // 扫码检测定时器
+        let isApiCalling = false;  // 是否正在调用接口
+
+        // ===================== 工具函数 =====================
+        /**
+         * 格式化时间显示
+         * @param {string} dateStr - 时间字符串
+         * @returns {string} 格式化后的时间
+         */
+        function formatDateTime(dateStr) {
+            try {
+                const date = new Date(dateStr);
+                const year = date.getFullYear();
+                const month = String(date.getMonth() + 1).padStart(2, '0');
+                const day = String(date.getDate()).padStart(2, '0');
+                const hours = String(date.getHours()).padStart(2, '0');
+                const minutes = String(date.getMinutes()).padStart(2, '0');
+                return `${year}年${month}月${day}日 ${hours}:${minutes}`;
+            } catch (e) {
+                return dateStr;
+            }
+        }
+
+        /**
+         * 检查时间是否有效
+         * @returns {boolean} 时间是否有效
+         */
+        function checkTimeValid() {
+            const now = new Date();
+            const start = new Date(config.startTime);
+            const end = new Date(config.endTime);
+            return now >= start && now <= end;
+        }
+
+        /**
+         * 更新剩余扫码次数显示
+         * @returns {boolean} 是否还有剩余次数
+         */
+        function updateScanCount() {
+            const remaining = config.maxScanCount - config.currentScanCount;
+            dom.remainingCount.textContent = remaining;
+            dom.totalCount.textContent = config.maxScanCount;
+            return remaining > 0;
+        }
+
+        /**
+         * 显示加载状态
+         * @param {boolean} show - 是否显示
+         */
+        function showLoading(show) {
+            dom.loading.style.display = show ? 'flex' : 'none';
+        }
+
+        // ===================== 核心功能函数 =====================
+        /**
+         * 初始化页面
+         */
+        function initPage() {
+            // 1. 显示时间范围
+            const startStr = formatDateTime(config.startTime);
+            const endStr = formatDateTime(config.endTime);
+            dom.validTimeRange.textContent = `${startStr} 至 ${endStr}`;
+            
+            // 2. 更新次数显示
+            const hasCount = updateScanCount();
+            
+            // 3. 检查时间有效性
+            const timeValid = checkTimeValid();
+            
+            // 4. 判断是否可以使用
+            const canUse = hasCount && timeValid;
+            
+            // 5. 处理禁用状态
+            if (!canUse) {
+                dom.disabledOverlay.style.display = 'flex';
+                dom.qrcodeArea.style.opacity = '0.5';
+                dom.disabledReason.textContent = !timeValid 
+                    ? '已超出使用时间范围' 
+                    : '扫码次数已用尽';
+            } else {
+                // 绑定摄像头开启事件
+                dom.qrcodeArea.addEventListener('click', startCameraScan);
+            }
+
+            // 6. 定时检查时间有效性（每分钟）
+            setInterval(() => {
+                if (!checkTimeValid() && dom.disabledOverlay.style.display !== 'flex') {
+                    dom.disabledOverlay.style.display = 'flex';
+                    dom.disabledReason.textContent = '已超出使用时间范围';
+                    dom.qrcodeArea.style.opacity = '0.5';
+                    if (isScanning) stopCameraScan();
+                }
+            }, 60000);
+        }
+
+        /**
+         * 启动摄像头扫码
+         */
+        async function startCameraScan() {
+            // 防止重复点击
+            if (isScanning || isApiCalling) return;
+
+            // 再次检查权限
+            if (!checkTimeValid() || config.currentScanCount >= config.maxScanCount) {
+                dom.disabledOverlay.style.display = 'flex';
+                dom.qrcodeArea.style.opacity = '0.5';
+                dom.disabledReason.textContent = !checkTimeValid() 
+                    ? '已超出使用时间范围' 
+                    : '扫码次数已用尽';
+                return;
+            }
+
+            try {
+                // 请求摄像头权限（优先后置摄像头）
+                const stream = await navigator.mediaDevices.getUserMedia({
+                    video: { 
+                        facingMode: 'environment',
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 }
+                    }
+                });
+
+                // 重置提示状态
+                dom.permissionTips.style.display = 'none';
+                dom.defaultTip.style.display = 'none';
+                
+                // 显示视频和扫描线
+                dom.video.style.display = 'block';
+                dom.scanLine.style.display = 'block';
+                
+                // 绑定视频流
+                dom.video.srcObject = stream;
+                isScanning = true;
+
+                // 启动二维码检测
+                startQRCodeDetection();
+
+            } catch (error) {
+                console.error('摄像头调用失败:', error);
+                dom.permissionTips.style.display = 'block';
+                
+                // 不同错误类型的提示
+                if (error.name === 'NotAllowedError') {
+                    dom.permissionTips.textContent = '请允许摄像头权限后重试（设置-网站权限-摄像头）';
+                } else if (error.name === 'NotFoundError') {
+                    dom.permissionTips.textContent = '未检测到摄像头设备，请检查设备是否支持';
+                } else if (error.name === 'NotSupportedError') {
+                    dom.permissionTips.textContent = '当前浏览器不支持摄像头功能，请更换浏览器';
+                } else {
+                    dom.permissionTips.textContent = '摄像头启动失败：' + error.message;
+                }
+            }
+        }
+
+        /**
+         * 启动二维码检测
+         */
+        function startQRCodeDetection() {
+            const canvas = document.createElement('canvas');
+            const ctx = canvas.getContext('2d');
+
+            // 每100ms检测一次视频帧
+            scanInterval = setInterval(() => {
+                if (!isScanning || dom.video.paused || isApiCalling) return;
+
+                // 设置画布尺寸与视频一致
+                canvas.width = dom.video.videoWidth || 640;
+                canvas.height = dom.video.videoHeight || 480;
+                
+                // 绘制当前帧到画布
+                ctx.drawImage(dom.video, 0, 0, canvas.width, canvas.height);
+                
+                // 解析二维码
+                try {
+                    const imageData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+                    const code = jsQR(imageData.data, canvas.width, canvas.height);
+                    
+                    // 检测到二维码
+                    if (code) {
+                        handleQRCodeScanned(code.data);
+                    }
+                } catch (e) {
+                    console.error('二维码解析失败:', e);
+                }
+            }, 100);
+        }
+
+        /**
+         * 处理扫码成功逻辑
+         * @param {string} qrData - 二维码内容
+         */
+        async function handleQRCodeScanned(qrData) {
+            // 防止重复调用
+            if (isApiCalling) return;
+            
+            isApiCalling = true;
+            showLoading(true);
+            
+            // 先停止扫码
+            stopCameraScan();
+
+            try {
+                // 调用后台QQ扫码授权接口
+                const response = await axios({
+                    method: 'POST',
+                    url: config.qqScanApiUrl,
+                    headers: {
+                        'Content-Type': 'application/json',
+                        // 可选：添加接口鉴权
+                        // 'Authorization': 'Bearer ' + '你的鉴权Token'
+                    },
+                    data: {
+                        qrCodeContent: qrData,
+                        qqAccount: config.qqAccount,
+                        gameName: config.gameName,
+                        timestamp: Date.now()
+                    },
+                    timeout: 10000 // 10秒超时
+                });
+
+                const result = response.data;
+                
+                // 接口调用成功
+                if (result.code === 200 || result.success) {
+                    // 增加扫码次数
+                    config.currentScanCount++;
+                    const hasRemaining = updateScanCount();
+                    
+                    // 提示用户
+                    alert(`✅ 三角洲游戏QQ授权登录成功！\n剩余扫码次数：${config.maxScanCount - config.currentScanCount}`);
+                    
+                    // 检查是否用尽次数
+                    if (!hasRemaining) {
+                        dom.disabledOverlay.style.display = 'flex';
+                        dom.disabledReason.textContent = '扫码次数已用尽';
+                        dom.qrcodeArea.style.opacity = '0.5';
+                    }
+                } else {
+                    // 授权失败
+                    alert(`❌ 授权失败：${result.msg || '接口返回异常'}`);
+                }
+
+            } catch (error) {
+                // 接口调用失败
+                console.error('后台接口调用失败:', error);
+                const errorMsg = error.timeout 
+                    ? '❌ 接口请求超时，请检查网络' 
+                    : error.response 
+                        ? `❌ 授权失败：${error.response.data?.msg || '服务器错误'}` 
+                        : '❌ 网络异常，请检查网络后重试';
+                
+                alert(errorMsg);
+            } finally {
+                // 重置状态
+                isApiCalling = false;
+                showLoading(false);
+                dom.defaultTip.style.display = 'block';
+                dom.defaultTip.innerHTML = '点击开启摄像头<br/>扫描QQ授权码';
+                isScanning = false;
+            }
+        }
+
+        /**
+         * 停止摄像头扫码
+         */
+        function stopCameraScan() {
+            isScanning = false;
+            
+            // 清除检测定时器
+            if (scanInterval) {
+                clearInterval(scanInterval);
+                scanInterval = null;
+            }
+
+            // 停止视频流
+            if (dom.video.srcObject) {
+                const tracks = dom.video.srcObject.getTracks();
+                tracks.forEach(track => track.stop());
+                dom.video.srcObject = null;
+            }
+
+            // 隐藏视频和扫描线
+            dom.video.style.display = 'none';
+            dom.scanLine.style.display = 'none';
+        }
+
+        // ===================== 页面生命周期 =====================
+        // 页面加载完成初始化
+        window.addEventListener('load', initPage);
+
+        // 页面卸载时停止摄像头
+        window.addEventListener('beforeunload', () => {
+            if (isScanning) stopCameraScan();
+        });
+
+        // 处理窗口大小变化
+        window.addEventListener('resize', () => {
+            if (isScanning && dom.video.style.display === 'block') {
+                stopCameraScan();
+                startCameraScan();
+            }
+        });
+    </script>
+</body>
+</html>
